@@ -1,0 +1,60 @@
+# OS/editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# Logs and reports
+*.log
+*.jou
+*.str
+*.pb
+*.wdf
+*.wpc
+*.wdb
+*.xml.bak
+
+# Simulation outputs
+*.vcd
+*.wlf
+*.sdb
+*.xdbg
+*.xdcf
+xsim.dir/
+
+# Vivado generated directories
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+
+# Common Vivado generated artifacts
+webtalk/
+usage_statistics_webtalk.html
+usage_statistics_webtalk.xml
+usage_statistics_ext_xsim.html
+usage_statistics_ext_xsim.xml
+usage_statistics_ext_xsim.wdm
+
+# Keep project sources and IP definitions
+!*.xpr
+!*.xci
+!*.xdc
+!*.v
+!*.sv
+!*.vh
+!*.vhd
+!*.coe
+!*.mif
+!*.tcl
+!*.md
+!*.m
+!*.txt
+!*.veo
+!*.vho
