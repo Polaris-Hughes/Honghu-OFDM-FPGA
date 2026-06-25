@@ -178,6 +178,49 @@ Next integration layer:
 OFDM frame TX -> IFFT/CP TX -> CP remove/FFT RX -> OFDM frame RX
 ```
 
+Implemented RTL for this layer using a more accurate split:
+
+```text
+TX:
+  QAM
+    -> pilot/null insertion
+    -> IFFT + CP
+    -> preamble insertion
+
+RX:
+  preamble removal
+    -> CP remove + FFT
+    -> pilot/null extraction
+    -> QAM
+```
+
+New files:
+
+- `rtl/time/sync_fifo.v`
+- `rtl/time/fftshift_256.v`
+- `rtl/time/ifft_cp_wrapper_axis.v`
+- `rtl/time/cp_remove_axis.v`
+- `rtl/time/fft_wrapper_axis.v`
+- `rtl/time/ofdm_time_tx_axis.v`
+- `rtl/time/ofdm_time_rx_axis.v`
+- `rtl/ofdm_phy_tx_axis.v`
+- `rtl/ofdm_phy_rx_axis.v`
+- `rtl/ofdm_phy_loopback.v`
+- `rtl/ldpc_qam_phy_loopback.v`
+- `sim/tb_ofdm_time_loopback_zero.v`
+- `sim/tb_ldpc_qam_phy_loopback.v`
+
+Expected PASS texts:
+
+```text
+PASS: OFDM time-domain loopback preserved one zero 256-bin symbol
+```
+
+```text
+Observed decoded tlast at byte 80
+PASS: LDPC + FIFO + QAM + OFDM PHY TX/RX + soft decision + LDPC decode recovered one 81-byte block
+```
+
 Keep both verification levels:
 
 - Layer loopback: QAM symbols through IFFT/CP and FFT/CP-removal return to the

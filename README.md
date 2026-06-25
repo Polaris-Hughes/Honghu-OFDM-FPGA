@@ -4,36 +4,70 @@
 
 ## 当前主线
 
-现在已经完成并验证了三条逐层递进的仿真链路：
+### 已完成部分
 
-```text
-1. TX 前端：
-payload -> LDPC Encoder IP -> FIFO Generator IP -> 64QAM
+- 分层接口已经建立完成  
+	- `payload -> LDPC -> FIFO -> QAM`  
+	- `QAM -> OFDM frame TX/RX -> QAM`  
+	- `QAM -> OFDM PHY TX/RX -> QAM`
 
-2. LDPC/QAM 数字闭环：
-payload -> LDPC Encoder IP -> FIFO Generator IP -> 64QAM
-        -> soft decision -> LDPC Decoder IP -> payload
+- 发送端前端已经打通  
+	- `payload -> LDPC Encoder IP -> FIFO Generator IP -> 64QAM`
 
-3. OFDM 帧结构闭环：
-QAM -> pilot/null/preamble insertion
-    -> preamble removal/pilot extraction -> QAM
-```
+- LDPC/QAM 数字闭环已经打通  
+	- `payload -> LDPC Encoder IP -> FIFO Generator IP -> 64QAM`
+	- `64QAM -> soft decision -> LDPC Decoder IP -> payload`
 
-完整数字闭环已经接通并通过仿真：
+- OFDM 帧结构闭环已经打通  
+	- `QAM -> pilot/null/preamble insertion`
+	- `preamble removal/pilot extraction -> QAM`
 
-```text
-payload
-  -> LDPC Encoder IP
-  -> FIFO Generator IP, 24bit to 6bit
-  -> 64QAM mapper
-  -> OFDM frame TX, insert pilots/nulls/preamble
-  -> OFDM frame RX, remove preamble/extract data carriers
-  -> 64QAM soft decision
-  -> LDPC Decoder IP
-  -> recovered payload
-```
+- OFDM 时域链已经打通  
+	- `256 频域 bins -> fftshift -> IFFT + CP -> CP remove + FFT -> fftshift -> 256 频域 bins`
+	- 零输入与非零 pattern 输入都已通过
 
-它还没有接入 IFFT、CP、同步、FFT、均衡和真实信道，所以它验证的是“帧结构层不会破坏当前可解码的数据流”。
+- 完整 OFDM PHY 数字闭环已经打通  
+	- `payload`
+	- `    -> LDPC Encoder IP`
+	- `    -> FIFO Generator IP, 24bit to 6bit`
+	- `    -> 64QAM mapper`
+	- `    -> pilot/null insertion`
+	- `    -> IFFT + CP`
+	- `    -> time-domain preamble insertion`
+	- `    -> time-domain preamble removal`
+	- `    -> CP remove + FFT`
+	- `    -> pilot/null extraction`
+	- `    -> 64QAM soft decision`
+	- `    -> LDPC Decoder IP`
+	- `    -> recovered payload`
+
+- 当前最重要的阶段性结论  
+	- 从 payload 发出，到经过 LDPC、位宽变换、QAM、OFDM PHY，再回到软判决和 LDPC 解码，整条数字基带链已经能闭环恢复原始 81 字节数据
+	- 当前 `preamble` 模块是按时域前导来放置的，不能和频域 256-bin 数据混在同一层做 IFFT
+
+### 未完成部分
+
+- 简化信道层  
+	- 固定延迟
+	- 固定增益/衰减
+	- 可控噪声
+	- 固定相位旋转或频偏
+
+- 接收端同步链路  
+	- 帧起始检测
+	- 时间同步
+	- 频偏估计与补偿
+
+- 真实接收处理增强  
+	- 信道估计
+	- 均衡
+	- 更贴近实际链路的软判决标定
+
+- 工程拆分与上板准备  
+	- TX-only 顶层
+	- RX-only 顶层
+	- AD9361 硬件边界接口
+	- 跨时钟域与板间接口固定
 
 ## 文件说明
 
@@ -46,10 +80,19 @@ payload
 - `rtl/ldpc_qam_loopback.v`：不含 OFDM 帧结构的 LDPC/QAM 编解码闭环。
 - `rtl/frame/*.v`：OFDM 帧结构 TX/RX 成对模块，包含导频、空子载波、前导码插入与移除。
 - `rtl/ldpc_qam_frame_loopback.v`：本次新增的完整数字闭环，串起 LDPC、FIFO、QAM、OFDM frame TX/RX、软判决和 LDPC 解码。
+- `rtl/time/*.v`：OFDM 时域 TX/RX 成对模块，包含 `fftshift`、IFFT+CP、CP 去除、FFT。
+- `rtl/ofdm_phy_tx_axis.v`：频域导频插入后进入 IFFT/CP，再插入时域前导码。
+- `rtl/ofdm_phy_rx_axis.v`：先去除时域前导码，再做 CP 去除/FFT，最后提取数据子载波。
+- `rtl/ofdm_phy_loopback.v`：OFDM PHY 成对 loopback。
+- `rtl/ldpc_qam_phy_loopback.v`：串起 LDPC、QAM、OFDM PHY TX/RX、软判决和 LDPC 解码的完整闭环。
 - `sim/tb_tx_frontend_ldpcip_ipfifo_qam.v`：TX 前端自检。
 - `sim/tb_ldpc_qam_loopback.v`：LDPC/QAM 编解码闭环自检。
 - `sim/tb_ofdm_frame_loopback.v`：OFDM 帧结构 TX/RX 闭环自检。
 - `sim/tb_ldpc_qam_frame_loopback.v`：本次新增的完整数字闭环自检。
+- `sim/tb_ofdm_time_loopback_zero.v`：OFDM 时域链自检，先验证零向量经过 IFFT/CP/FFT 后仍为零。
+- `sim/tb_ofdm_time_loopback_pattern.v`：OFDM 时域链 pattern 自检，验证非零频域输入经过 IFFT/CP/FFT 后仍能恢复。
+- `sim/tb_ofdm_phy_loopback.v`：OFDM PHY 闭环自检，验证导频、前导、IFFT/FFT、CP 全部接入后 QAM 符号仍可恢复。
+- `sim/tb_ldpc_qam_phy_loopback.v`：加入 IFFT/CP 与 FFT/CP-remove 后的完整闭环自检。
 
 ## Vivado 仿真入口
 
@@ -115,6 +158,75 @@ PASS: LDPC + FIFO + QAM + OFDM frame TX/RX + soft decision + LDPC decode recover
 
 这说明导频、空子载波、前导码这一层加入完整链路后，接收端仍能恢复原始 81 字节 payload。
 
+### 已通过：OFDM 时域链（零输入）
+
+Simulation Top:
+
+```text
+tb_ofdm_time_loopback_zero
+```
+
+预期关键输出：
+
+```text
+PASS: OFDM time-domain loopback preserved one zero 256-bin symbol
+```
+
+这一步先验证：
+
+```text
+256 频域 bins
+  -> fftshift -> IFFT + CP -> CP remove + FFT -> fftshift
+  -> 256 频域 bins
+```
+
+至少在零向量输入下，时域链本身不会引入错误数据或丢失 `tlast`。
+
+### 已通过：OFDM 时域链（pattern 输入）
+
+Simulation Top:
+
+```text
+tb_ofdm_time_loopback_pattern
+```
+
+预期关键输出：
+
+```text
+PASS: OFDM time-domain loopback preserved one patterned 256-bin symbol within quantization tolerance
+```
+
+这一步比零输入更严格，用实际非零频域 pattern 去验证 `fftshift -> IFFT/CP -> CP remove/FFT -> fftshift` 的数据路径和缩放是否一致。
+
+### 已通过：完整 OFDM PHY 数字闭环
+
+Simulation Top:
+
+```text
+tb_ldpc_qam_phy_loopback
+```
+
+预期关键输出：
+
+```text
+Observed decoded tlast at byte 80
+PASS: LDPC + FIFO + QAM + OFDM PHY TX/RX + soft decision + LDPC decode recovered one 81-byte block
+```
+
+本地 batch 仿真也已经可直接运行，脚本位置为：
+
+```text
+FinalProject/scripts/run_xsim.ps1
+```
+
+例如：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run_xsim.ps1 tb_ldpc_qam_phy_loopback
+```
+
+如果 batch 和 Vivado GUI 的工程内容一致，看到上面两行输出，就表示当前完整 PHY 数字闭环通过。
+
 ## Vivado 文件分类
 
 加入 Vivado 时：
@@ -127,6 +239,8 @@ PASS: LDPC + FIFO + QAM + OFDM frame TX/RX + soft decision + LDPC decode recover
 
 - `FinalProject/rtl/ldpc_qam_frame_loopback.v` 是 Design Source。
 - `FinalProject/sim/tb_ldpc_qam_frame_loopback.v` 是 Simulation Source。
+- `FinalProject/rtl/ofdm_phy_*.v`、`FinalProject/rtl/time/*.v` 是 Design Sources。
+- `FinalProject/sim/tb_ofdm_time_loopback_*.v`、`FinalProject/sim/tb_ofdm_phy_loopback.v`、`FinalProject/sim/tb_ldpc_qam_phy_loopback.v` 是 Simulation Sources。
 
 ## IP 名称要求
 
@@ -136,22 +250,32 @@ PASS: LDPC + FIFO + QAM + OFDM frame TX/RX + soft decision + LDPC decode recover
 ldpc_encoder
 ldpc_decoder
 fifo_generator_0
+xfft_0
+xfft_1
 ```
 
 如果 Vivado 里 IP 组件名不同，需要改 wrapper 里的实例名，或者重新生成同名 IP。
+
+其中新的 FFT 相关 IP 约定是：
+
+```text
+xfft_0 : IFFT + cyclic prefix
+xfft_1 : FFT
+```
+
+推荐直接按 `project_4_FFT` 里的设置重新创建，组件名保持一致。
 
 ## 后续顺序
 
 接下来建议继续按 TX/RX 成对推进：
 
 ```text
-1. 加 IFFT/CP TX 与 CP remove/FFT RX
-2. 加简化信道或固定延迟通道
-3. 加时间同步
-4. 加频偏估计/补偿
-5. 加信道估计与均衡
-6. 拆分 TX-only 与 RX-only 顶层
-7. 最后接 AD9361 硬件边界并准备上板
+1. 加简化信道或固定延迟通道
+2. 加时间同步
+3. 加频偏估计/补偿
+4. 加信道估计与均衡
+5. 拆分 TX-only 与 RX-only 顶层
+6. 最后接 AD9361 硬件边界并准备上板
 ```
 
 每一步都尽量保留两个验证层级：
